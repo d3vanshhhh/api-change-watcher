@@ -1,0 +1,3 @@
+* text=auto
+data/specs/*.yaml -text
+data/specs/*.txt -text

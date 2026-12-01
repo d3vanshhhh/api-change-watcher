@@ -1,0 +1,16 @@
+{
+  "repo": "intercom/Intercom-OpenAPI",
+  "commit": "41d37651259dcf437d86f2a229a4a4ac8ed3018a",
+  "license": "MIT",
+  "files": {
+    "2.15": {
+      "sha256": "db7606dbd7dd54cb008999627dc9318dd6f33597cfbd3ae8df1ca7e573bf1123"
+    },
+    "2.16": {
+      "sha256": "43c8a5939851d46db95577fe03d624223c2cde11a7d3716daf25ab746aaa0d0e"
+    },
+    "2.17": {
+      "sha256": "c0ff7fe25c4039054186a0a50a2ad94cae1b6cbbc1956e5a6357c64e1a49ee17"
+    }
+  }
+}

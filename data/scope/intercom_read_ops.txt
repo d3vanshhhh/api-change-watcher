@@ -1,0 +1,19 @@
+# Intercom READ operations for Hevo-style data connectors
+# One normalized operation key per line (METHOD /path with {} for params)
+
+GET /contacts
+GET /contacts/{}
+POST /contacts/search
+GET /companies
+GET /companies/scroll
+POST /companies/search
+GET /conversations
+GET /conversations/{}
+POST /conversations/search
+GET /tickets/{}
+POST /tickets/search
+GET /admins
+GET /teams
+GET /tags
+GET /segments
+GET /data_attributes
