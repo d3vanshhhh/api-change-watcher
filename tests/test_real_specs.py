@@ -97,3 +97,126 @@ def test_p5_admins_avatar_type_change(scoped_changeset):
     assert len(findings) == 1, f"Expected 1 type change for admins[].avatar, got {len(findings)}"
     assert findings[0].old == "string"
     assert findings[0].new == "object"
+
+
+def test_p7_admins_avatar_violation_needs_review(specs_2_16, specs_2_17):
+    """P7: Blocking type_mismatch for admins[].avatar with candidates containing admins[].avatar.image_url; status needs_review (ambiguous)."""
+    from api_watcher.manifest import load_manifest
+    from api_watcher.verifier import verify
+    from api_watcher.candidates import candidates_for
+    
+    manifest = load_manifest("data/manifests/intercom_sample.yaml")
+    violations = verify(manifest, specs_2_17)
+    
+    avatar_violations = [
+        v for v in violations
+        if v.stream == "admins" and v.element == "avatar" and v.kind == "type_mismatch"
+    ]
+    
+    assert len(avatar_violations) == 1, f"Expected 1 avatar type_mismatch, got {len(avatar_violations)}"
+    violation = avatar_violations[0]
+    
+    # Check candidates
+    candidates = candidates_for(violation, specs_2_16, specs_2_17)
+    
+    candidate_values = [c.value for c in candidates]
+    assert "admins[].avatar.image_url" in candidate_values, f"Expected image_url candidate, got {candidate_values}"
+    
+    # Should be ambiguous (2 candidates: image_url and square_128)
+    assert len(candidates) >= 2, f"Expected ambiguous candidates, got {len(candidates)}"
+
+
+def test_p8_sla_status_enum_auto_verified():
+    """P8: enum_stale for 'cancelled' with exactly one candidate 'canceled'; status auto_verified once check passes."""
+    from api_watcher.spec_loader import load_spec
+    from api_watcher.manifest import load_manifest
+    from api_watcher.verifier import verify, check_proposal
+    from api_watcher.candidates import candidates_for
+    from api_watcher.policy import FixProposal, classify
+    
+    old_spec = load_spec("data/specs/2.16.yaml")
+    new_spec = load_spec("data/specs/2.17.yaml")
+    manifest = load_manifest("data/manifests/intercom_sample.yaml")
+    
+    violations = verify(manifest, new_spec)
+    baseline_keys = {v.key for v in violations if v.severity == "blocking"}
+    
+    sla_violations = [
+        v for v in violations
+        if v.stream == "conversations" and "sla_status" in v.element and v.kind == "enum_stale"
+    ]
+    
+    # Find the one with "cancelled"
+    cancelled_violation = next((v for v in sla_violations if v.stale_values == ["cancelled"]), None)
+    
+    assert cancelled_violation is not None, "Expected enum_stale violation for 'cancelled'"
+    
+    # Check candidates
+    candidates = candidates_for(cancelled_violation, old_spec, new_spec)
+    
+    assert len(candidates) == 1, f"Expected exactly 1 candidate, got {len(candidates)}"
+    assert candidates[0].value == "canceled", f"Expected 'canceled', got {candidates[0].value}"
+    
+    # Simulate proposal
+    proposal = FixProposal(
+        decision="apply",
+        fix_kind="map_enum_value",
+        new_value="canceled",
+        confidence="high",
+        rationale="Spelling correction"
+    )
+    
+    # Check proposal
+    check = check_proposal(manifest, cancelled_violation, proposal, new_spec, baseline_keys)
+    
+    assert check.passed, f"Expected check to pass, got {check.reason}"
+    
+    # Classify
+    classification = classify(cancelled_violation, proposal, candidates, check)
+    
+    assert classification.status == "auto_verified", f"Expected auto_verified, got {classification.status}"
+
+
+def test_p9_other_blocking_and_warnings():
+    """P9: Report all other blocking violations and warnings for the 4 streams."""
+    from api_watcher.spec_loader import load_spec
+    from api_watcher.manifest import load_manifest
+    from api_watcher.verifier import verify
+    
+    new_spec = load_spec("data/specs/2.17.yaml")
+    manifest = load_manifest("data/manifests/intercom_sample.yaml")
+    
+    violations = verify(manifest, new_spec)
+    
+    # Group by stream
+    by_stream = {}
+    for v in violations:
+        if v.stream not in by_stream:
+            by_stream[v.stream] = {"blocking": [], "warnings": []}
+        
+        if v.severity == "blocking":
+            by_stream[v.stream]["blocking"].append(f"{v.kind}:{v.element}")
+        else:
+            by_stream[v.stream]["warnings"].append(f"{v.kind}:{v.element}")
+    
+    print("\nP9 Report:")
+    print("Stream         | Blocking | Warnings")
+    print("---------------|----------|----------")
+    for stream in ["contacts", "companies", "conversations", "admins"]:
+        blocking = by_stream.get(stream, {}).get("blocking", [])
+        warnings = by_stream.get(stream, {}).get("warnings", [])
+        
+        blocking_str = ", ".join(blocking) if blocking else "none"
+        warnings_str = ", ".join(warnings) if warnings else "none"
+        
+        print(f"{stream:14} | {blocking_str:40} | {warnings_str}")
+    
+    # We expect:
+    # - admins: type_mismatch:avatar
+    # - conversations: enum_stale:conversations[].sla_applied.sla_status (cancelled)
+    # - others: potentially warnings for undeclared params (but in 2.17 they're declared)
+    
+    # Assert the known ones
+    assert len(by_stream.get("admins", {}).get("blocking", [])) == 1
+    assert len(by_stream.get("conversations", {}).get("blocking", [])) == 1
+

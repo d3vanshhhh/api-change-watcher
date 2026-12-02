@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API change watcher</title>
+<style>
+:root{--bg:#fff;--fg:#1f2328;--muted:#59636e;--card:#f6f8fa;--border:#d1d9e0;--ok:#1a7f37;--warn:#9a6700;--bad:#cf222e;--accent:#0969da;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#9198a1;--card:#151b23;--border:#3d444d;--ok:#3fb950;--warn:#d29922;--bad:#f85149;--accent:#4493f8}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:960px;margin:0 auto;padding:16px}
+h1{font-size:1.6rem;margin:8px 0 4px}h2{font-size:1.15rem;margin:24px 0 8px}h3{font-size:.95rem;margin:14px 0 4px}
+.muted{color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:12px 16px;margin:12px 0}
+.headline{font-size:1.1rem;font-weight:600;margin:0}
+.controls{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+button{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:#fff;font:inherit;cursor:pointer}
+button.secondary{background:transparent;color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+label{display:flex;gap:8px;align-items:center}
+.badge{display:inline-block;padding:1px 10px;border-radius:999px;border:1px solid currentColor;font-size:.8rem;font-weight:600}
+.auto_verified{color:var(--ok)}.needs_review{color:var(--warn)}.cannot_fix{color:var(--bad)}
+details.finding{border:1px solid var(--border);border-radius:8px;margin:8px 0;padding:8px 12px}
+details.finding summary{cursor:pointer}
+details .body{padding-top:8px}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88rem}
+pre{overflow-x:auto;padding:12px;background:var(--card);border:1px solid var(--border);border-radius:8px}
+ul{margin:4px 0;padding-left:20px}
+footer{margin:24px 0 8px;font-size:.9rem}
+</style>
+</head>
+<body>
+<main>
+<h1>API change watcher</h1>
+<p id="pair" class="muted"></p>
+
+<section class="card">
+<p>Companies copy data out of tools like Intercom using connectors that depend on the exact shape of each tool's API. When the vendor ships a new API version — a field is reshaped, a value is spelled differently — a connector can quietly load wrong data or stop working. This demo compares two real versions of Intercom's published API description, finds what would break in a sample connector, and lets an AI model draft the fix; plain code checks every draft, and anything it cannot settle goes to a person.</p>
+</section>
+
+<section class="card">
+<p class="headline" id="headline">Loading…</p>
+<p id="status" class="muted" role="status" aria-live="polite"></p>
+</section>
+
+<section class="card controls">
+<button id="btn-analyze" class="secondary" type="button">Analyze (no LLM)</button>
+<button id="btn-fix" type="button">Draft fixes with LLM</button>
+<label><input type="checkbox" id="sim"> Simulate a hallucinating LLM</label>
+</section>
+
+<h2>Affected parts of the connector</h2>
+<div id="findings"></div>
+
+<h2>Non-blocking notes</h2>
+<ul id="warnings"></ul>
+
+<h2>Proposed connector changes (before → after)</h2>
+<p id="pruned" class="muted"></p>
+<pre id="diff"></pre>
+
+<footer class="muted">Spec-level verification only: no live Intercom calls. The sample connector is illustrative, not Hevo's.</footer>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const LABEL = { auto_verified: 'Auto-fixed and verified', needs_review: 'Needs a human', cannot_fix: 'Cannot be fixed' };
+
+function el(tag, cls, ...kids) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  for (const k of kids) e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return e;
+}
+function short(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+function setStatus(t) { $('status').textContent = t || ''; }
+function setBusy(b) { $('btn-analyze').disabled = b; $('btn-fix').disabled = b; }
+function list(parent, items) {
+  const ul = el('ul');
+  if (!items.length) ul.append(el('li', 'muted', 'None'));
+  for (const i of items) ul.append(el('li', null, i));
+  parent.append(ul);
+}
+
+function finding(f) {
+  const v = f.violation;
+  const d = el('details', 'finding');
+  const sum = el('summary');
+  sum.append(el('span', 'badge ' + f.status, LABEL[f.status] || f.status), ' ',
+             el('strong', null, v.stream + ' · ' + v.element), ' — ' + v.kind.replaceAll('_', ' '));
+  d.append(sum);
+  const body = el('div', 'body');
+  body.append(el('p', null, 'Proposed fix: ', el('code', null, f.proposal ? f.proposal.new_value : '—'),
+                 ' · proposed by ' + f.proposal_source));
+  if (f.proposal && f.proposal.rationale) body.append(el('p', 'muted', 'Reason given: ' + f.proposal.rationale));
+  body.append(el('p', null, 'Decision: ' + f.reason));
+  if (f.check) body.append(el('p', null, 'Verifier: ' + (f.check.passed ? 'passed' : 'rejected') + ' — ' + f.check.reason));
+  body.append(el('h3', null, 'What changed in the spec'));
+  list(body, f.evidence);
+  body.append(el('h3', null, 'Candidates found by code'));
+  list(body, f.candidates.map((c) => c.value + ' (' + c.basis + ', similarity ' + c.similarity.toFixed(2) + ')'));
+  body.append(el('h3', null, 'Who answered'));
+  list(body, f.audit.map((a) => a.source + ' · ' + a.model + ' · ' + a.outcome + (a.detail ? ' — ' + short(a.detail, 120) : '')));
+  d.append(body);
+  return d;
+}
+
+function render(r) {
+  const c = r.in_scope_change_counts, s = r.summary;
+  $('pair').textContent = 'Intercom API ' + r.pair.replace('->', '→') + ' · sample connector';
+  $('headline').textContent = c.breaking + ' breaking-level spec changes on the connector's endpoints → ' +
+    s.blocking + ' affect this connector → ' + s.auto_verified + ' auto-fixed and verified · ' +
+    s.needs_review + ' need a human · ' + s.cannot_fix + ' cannot be fixed';
+  const box = $('findings');
+  box.replaceChildren();
+  if (!r.findings.length) box.append(el('p', 'muted', 'No blocking violations.'));
+  for (const f of r.findings) box.append(finding(f));
+  const w = $('warnings');
+  w.replaceChildren();
+  if (!r.warnings.length) w.append(el('li', 'muted', 'None.'));
+  for (const v of r.warnings) w.append(el('li', null, v.stream + ' · ' + v.kind + ' · ' + v.element + ' — ' + v.detail));
+  $('pruned').textContent = r.pruned_undeclared_params.length
+    ? 'Also pruned (the new spec now declares them): ' + r.pruned_undeclared_params.join(', ') : '';
+  $('diff').textContent = r.manifest_diff || '(no changes)';
+}
+
+async function loadReport() {
+  setBusy(true);
+  for (let i = 0; i < 30; i++) {
+    let res;
+    try { res = await fetch('/api/report'); }
+    catch (e) { setStatus('Waiting for the server…'); await sleep(2000); continue; }
+    if (res.status === 200) { render(await res.json()); setStatus(''); setBusy(false); return; }
+    if (res.status !== 503) { setStatus('The server returned an error (' + res.status + ').'); setBusy(false); return; }
+    setStatus('Warming up…');
+    await sleep(2000);
+  }
+  setStatus('Still warming up. Please refresh in a minute.');
+  setBusy(false);
+}
+
+async function runFix() {
+  setBusy(true);
+  setStatus('Asking the model, then verifying every answer…');
+  try {
+    const res = await fetch('/api/fix', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ simulate_bad_llm: $('sim').checked })
+    });
+    if (res.status === 429) {
+      const mins = Math.ceil((Number(res.headers.get('Retry-After')) || 60) / 60);
+      setStatus('Rate limit reached. Try again in about ' + mins + ' minute(s).');
+    } else if (!res.ok) {
+      setStatus('The server returned an error (' + res.status + ').');
+    } else {
+      render(await res.json());
+      setStatus('Done. Open a row to see who answered and what the verifier said.');
+    }
+  } catch (e) { setStatus('Network error. Please try again.'); }
+  setBusy(false);
+}
+
+$('btn-analyze').addEventListener('click', loadReport);
+$('btn-fix').addEventListener('click', runFix);
+loadReport();
+</script>
+</body>
+</html>

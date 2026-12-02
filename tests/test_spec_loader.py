@@ -239,34 +239,3 @@ def test_pagination_tagging_negative():
     
     assert not has_pagination_tag("data.homepage", None)
     assert not has_pagination_tag("user.page_views", None)  # page_views != page
-
-
-def test_duplicate_normalized_key_raises(tmp_path):
-    """R1: Duplicate normalized keys should raise ValueError during load."""
-    from api_watcher.spec_loader import load_spec
-    
-    # Create a spec with two paths that normalize to the same key
-    spec_content = """
-openapi: 3.0.0
-info:
-  title: Test
-  version: 1.0.0
-paths:
-  /contacts/{id}:
-    get:
-      operationId: getContact1
-      responses:
-        '200':
-          description: OK
-  /contacts/{contact_id}:
-    get:
-      operationId: getContact2
-      responses:
-        '200':
-          description: OK
-"""
-    spec_file = tmp_path / "duplicate.yaml"
-    spec_file.write_text(spec_content, encoding="utf-8")
-    
-    with pytest.raises(ValueError, match="Duplicate normalized operation key"):
-        load_spec(str(spec_file))

@@ -22,11 +22,18 @@ def make_simple_op(key: str, path: str, method: str, params=None, resp_props=Non
     )
 
 
-def test_duplicate_normalized_key_raises():
-    """R1: Duplicate normalized keys should raise ValueError during load."""
-    # This is tested implicitly in spec_loader, but we document the expectation
-    # The spec_loader will raise if two ops normalize to the same key
-    pass
+def test_no_operation_removed_on_rename():
+    """R1: Path param rename should NOT emit operation_removed."""
+    old_op = make_simple_op("GET /contacts/{}", "/contacts/{id}", "GET")
+    new_op = make_simple_op("GET /contacts/{}", "/contacts/{contact_id}", "GET")
+    
+    old_spec = LoadedSpec(operations={"GET /contacts/{}": old_op}, security_schemes={})
+    new_spec = LoadedSpec(operations={"GET /contacts/{}": new_op}, security_schemes={})
+    
+    changeset = diff(old_spec, new_spec)
+    
+    removed = [c for c in changeset.changes if c.kind == ChangeKind.operation_removed]
+    assert len(removed) == 0
 
 
 def test_path_param_renamed_emits_info():
@@ -140,20 +147,6 @@ def test_pagination_tagging_by_segment():
     # Negatives
     assert has_pagination_tag("homepage", None) == False
     assert has_pagination_tag("user.page_views", None) == False
-
-
-def test_no_operation_removed_on_rename():
-    """R1: Path param rename should NOT emit operation_removed."""
-    old_op = make_simple_op("GET /contacts/{}", "/contacts/{id}", "GET")
-    new_op = make_simple_op("GET /contacts/{}", "/contacts/{contact_id}", "GET")
-    
-    old_spec = LoadedSpec(operations={"GET /contacts/{}": old_op}, security_schemes={})
-    new_spec = LoadedSpec(operations={"GET /contacts/{}": new_op}, security_schemes={})
-    
-    changeset = diff(old_spec, new_spec)
-    
-    removed = [c for c in changeset.changes if c.kind == ChangeKind.operation_removed]
-    assert len(removed) == 0
 
 
 def test_unknown_type_skipped():

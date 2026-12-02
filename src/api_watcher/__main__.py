@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
-"""CLI for api_watcher (R8)."""
+"""CLI entry point for api_watcher."""
 
-import argparse
-import json
 import sys
+import json
+import argparse
 import os
 from pathlib import Path
 from collections import defaultdict
-
+from .pipeline import analyze
 from .spec_loader import load_spec
 from .differ import diff
 from .models import Severity
@@ -25,8 +25,8 @@ def load_scope_file(scope_path: str) -> set[str]:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="API change watcher for OpenAPI specs")
-    subparsers = parser.add_subparsers(dest="command", required=True, help="Subcommand")
+    parser = argparse.ArgumentParser(description="API Change Watcher")
+    subparsers = parser.add_subparsers(dest="command", help="Subcommand")
     
     # diff subcommand
     diff_parser = subparsers.add_parser("diff", help="Compare two OpenAPI specs and detect breaking changes")
@@ -37,17 +37,31 @@ def main():
     diff_parser.add_argument("--json", help="Output JSON to this file (in data/out/)")
     diff_parser.add_argument("--all", action="store_true", help="Print all findings (default: first 60 lines)")
     
+    # analyze subcommand
+    analyze_parser = subparsers.add_parser("analyze", help="Analyze manifest against specs")
+    analyze_parser.add_argument("--old", required=True, help="Path to old spec YAML")
+    analyze_parser.add_argument("--new", required=True, help="Path to new spec YAML")
+    analyze_parser.add_argument("--manifest", required=True, help="Path to manifest YAML")
+    analyze_parser.add_argument("--llm", action="store_true", help="Use LLM chain")
+    analyze_parser.add_argument("--simulate-bad-llm", action="store_true", help="Use only MockBadProvider")
+    analyze_parser.add_argument("--show-audit", action="store_true", help="Show audit entries")
+    analyze_parser.add_argument("--json", metavar="OUT", help="Write JSON report to file")
+    
     args = parser.parse_args()
     
     if args.command == "diff":
         return run_diff(args)
     
-    return 0
+    elif args.command == "analyze":
+        return run_analyze(args)
+    
+    else:
+        parser.print_help()
+        sys.exit(1)
 
 
 def run_diff(args):
     """Execute the diff command."""
-    
     # Load specs
     print(f"Loading {args.old}...", file=sys.stderr)
     old_spec = load_spec(args.old)
@@ -97,7 +111,6 @@ def run_diff(args):
         w = counts[kind].get("warn", 0)
         i = counts[kind].get("info", 0)
         print(f"{kind:<40} {b:>10} {w:>10} {i:>10}")
-    
     total_b = sum(counts[k].get("breaking", 0) for k in counts)
     total_w = sum(counts[k].get("warn", 0) for k in counts)
     total_i = sum(counts[k].get("info", 0) for k in counts)
@@ -125,6 +138,42 @@ def run_diff(args):
         with open(out_path, "w", encoding="utf-8") as f:
             json.dump(changeset.model_dump(), f, indent=2)
         print(f"\nJSON written to {out_path}", file=sys.stderr)
+    
+    return 0
+
+
+def run_analyze(args):
+    """Execute the analyze command."""
+    report = analyze(
+        old_path=args.old,
+        new_path=args.new,
+        manifest_path=args.manifest,
+        use_llm=args.llm,
+        simulate_bad_llm=args.simulate_bad_llm
+    )
+    
+    # Print summary
+    print(f"Summary: blocking={report.summary.blocking} auto_verified={report.summary.auto_verified} "
+          f"needs_review={report.summary.needs_review} cannot_fix={report.summary.cannot_fix} "
+          f"remaining={report.summary.remaining_after_autofix}")
+    
+    # Print findings
+    for finding in report.findings:
+        print(f"{finding.violation.id} | {finding.violation.stream} | {finding.violation.kind} | "
+              f"{finding.violation.element} | {finding.status} | {finding.proposal_source} | "
+              f"{finding.proposal.new_value if finding.proposal else ''}")
+        
+        if args.show_audit and finding.audit:
+            for audit in finding.audit:
+                detail_short = audit.detail[:100] if len(audit.detail) > 100 else audit.detail
+                print(f"  audit: {audit.source} | {audit.model} | {audit.outcome} | {detail_short}")
+    
+    # Write JSON if requested
+    if args.json:
+        os.makedirs(os.path.dirname(args.json) or ".", exist_ok=True)
+        with open(args.json, "w", encoding="utf-8") as f:
+            json.dump(report.model_dump(), f, indent=2)
+        print(f"\nJSON report written to {args.json}", file=sys.stderr)
     
     return 0
 

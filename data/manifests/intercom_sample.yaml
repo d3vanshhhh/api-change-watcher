@@ -1,0 +1,172 @@
+connector: intercom_sample
+api_version: '2.16'
+auth:
+  scheme: bearer
+streams:
+- name: contacts
+  op: GET /contacts
+  records_path: data[]
+  params:
+  - per_page
+  - starting_after
+  pagination:
+    style: cursor
+    request_param: starting_after
+    response_path: pages.next.starting_after
+    page_size_param: per_page
+  columns:
+  - name: id
+    path: data[].id
+    type: string
+  - name: external_id
+    path: data[].external_id
+    type: string
+  - name: email
+    path: data[].email
+    type: string
+  - name: name
+    path: data[].name
+    type: string
+  - name: role
+    path: data[].role
+    type: string
+  - name: owner_id
+    path: data[].owner_id
+    type: string
+  - name: created_at
+    path: data[].created_at
+    type: integer
+  - name: updated_at
+    path: data[].updated_at
+    type: integer
+  - name: signed_up_at
+    path: data[].signed_up_at
+    type: integer
+  - name: last_seen_at
+    path: data[].last_seen_at
+    type: integer
+  enums: []
+  primary_key: id
+  undeclared_params:
+  - per_page
+  - starting_after
+- name: companies
+  op: GET /companies/scroll
+  records_path: data[]
+  params:
+  - scroll_param
+  pagination:
+    style: scroll
+    request_param: scroll_param
+    response_path: scroll_param
+  columns:
+  - name: id
+    path: data[].id
+    type: string
+  - name: company_id
+    path: data[].company_id
+    type: string
+  - name: name
+    path: data[].name
+    type: string
+  - name: created_at
+    path: data[].created_at
+    type: integer
+  - name: updated_at
+    path: data[].updated_at
+    type: integer
+  - name: user_count
+    path: data[].user_count
+    type: integer
+  - name: session_count
+    path: data[].session_count
+    type: integer
+  - name: monthly_spend
+    path: data[].monthly_spend
+    type: integer
+  enums: []
+  primary_key: id
+- name: conversations
+  op: GET /conversations
+  records_path: conversations[]
+  params:
+  - per_page
+  - starting_after
+  pagination:
+    style: cursor
+    request_param: starting_after
+    response_path: pages.next.starting_after
+    page_size_param: per_page
+  columns:
+  - name: id
+    path: conversations[].id
+    type: string
+  - name: state
+    path: conversations[].state
+    type: string
+  - name: read
+    path: conversations[].read
+    type: boolean
+  - name: priority
+    path: conversations[].priority
+    type: string
+  - name: created_at
+    path: conversations[].created_at
+    type: integer
+  - name: updated_at
+    path: conversations[].updated_at
+    type: integer
+  - name: admin_assignee_id
+    path: conversations[].admin_assignee_id
+    type: integer
+  - name: team_assignee_id
+    path: conversations[].team_assignee_id
+    type: integer
+  - name: sla_status
+    path: conversations[].sla_applied.sla_status
+    type: string
+  enums:
+  - path: conversations[].sla_applied.sla_status
+    known_values:
+    - hit
+    - missed
+    - cancelled
+    - active
+  - path: conversations[].priority
+    known_values:
+    - none
+    - low
+    - medium
+    - high
+    - urgent
+  primary_key: id
+- name: admins
+  op: GET /admins
+  records_path: admins[]
+  params: []
+  pagination:
+    style: none
+  columns:
+  - name: id
+    path: admins[].id
+    type: string
+  - name: name
+    path: admins[].name
+    type: string
+  - name: email
+    path: admins[].email
+    type: string
+  - name: job_title
+    path: admins[].job_title
+    type: string
+  - name: away_mode_enabled
+    path: admins[].away_mode_enabled
+    type: boolean
+  - name: has_inbox_seat
+    path: admins[].has_inbox_seat
+    type: boolean
+  - name: avatar
+    path: admins[].avatar
+    type: string
+  enums: []
+  primary_key: id
