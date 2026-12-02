@@ -2,7 +2,7 @@
 
 Detects what changed between two versions of a SaaS API, finds which parts of a data connector would break, and drafts a fix. An AI model only drafts; plain code verifies every draft; anything uncertain goes to a human.
 
-**Demo:** <DEMO_URL> (the free host sleeps after 15 minutes without traffic, so the first load can take about a minute)
+**Demo:** https://api-change-watcher.onrender.com/ (the free host sleeps after 15 minutes without traffic, so the first load can take about a minute)
 
 ## The problem, in plain language
 
