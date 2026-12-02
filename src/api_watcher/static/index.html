@@ -109,7 +109,7 @@ function finding(f) {
 function render(r) {
   const c = r.in_scope_change_counts, s = r.summary;
   $('pair').textContent = 'Intercom API ' + r.pair.replace('->', '→') + ' · sample connector';
-  $('headline').textContent = c.breaking + ' breaking-level spec changes on the connector's endpoints → ' +
+  $('headline').textContent = c.breaking + ' breaking-level spec changes on the connector\u2019s endpoints → ' +
     s.blocking + ' affect this connector → ' + s.auto_verified + ' auto-fixed and verified · ' +
     s.needs_review + ' need a human · ' + s.cannot_fix + ' cannot be fixed';
   const box = $('findings');

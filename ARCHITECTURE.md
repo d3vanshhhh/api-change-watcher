@@ -41,7 +41,7 @@ Provider errors (HTTP, timeout, connection, bad JSON, schema failure) fall throu
 - Groq: model `openai/gpt-oss-20b`, strict `json_schema` works and needs `additionalProperties:false` (verified 2026-12-02).
 - Gemini: model `gemini-flash-lite-latest` via `/v1beta/models/{model}:generateContent`, header `x-goog-api-key`, schema without `additionalProperties`, verified end-to-end 2026-12-02.
 - Hosting note: Render's free web services sleep after 15 minutes idle and take about a minute to wake.
-- Measured locally: 2.2 s from server start to ready; peak working set 4 MB.
+- Measured locally on Windows (process-tree working set): 99 MB idle after ready, 104 MB peak during one /api/fix, 102 MB peak with two simultaneous /api/fix; 6.0 s to ready. Linux numbers on the host may differ.
 
 ## Progress log
 - 2026-12-02 — Spike: chose Intercom; found real read-side changes between 2.16 and 2.17.
